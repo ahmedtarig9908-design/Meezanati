@@ -1,0 +1,43 @@
+workflows:
+  meezanati-debug:
+    name: Meezanati - Android Debug APK
+    max_build_duration: 120
+    instance_type: linux_x2
+    environment:
+      java: 17
+    scripts:
+      - name: Check uploaded project archive
+        script: |
+          set -euo pipefail
+          test -f "$CM_BUILD_DIR/ميزانيتي.zip" || {
+            echo "ERROR: ميزانيتي.zip was not found in the repository root."
+            echo "Upload ميزانيتي.zip next to codemagic.yaml in GitHub."
+            exit 1
+          }
+      - name: Extract Android project
+        script: |
+          set -euo pipefail
+          mkdir -p "$CM_BUILD_DIR/source"
+          unzip -q "$CM_BUILD_DIR/ميزانيتي.zip" -d "$CM_BUILD_DIR/source"
+          test -f "$CM_BUILD_DIR/source/budget_src/settings.gradle.kts"
+          test -f "$CM_BUILD_DIR/source/budget_src/app/build.gradle.kts"
+      - name: Install Gradle wrapper
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/source/budget_src"
+          curl --fail --location --retry 3 https://services.gradle.org/distributions/gradle-9.3.1-bin.zip --output /tmp/gradle-9.3.1-bin.zip
+          unzip -q /tmp/gradle-9.3.1-bin.zip -d /tmp
+          /tmp/gradle-9.3.1/bin/gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          chmod +x gradlew
+      - name: Configure Android SDK
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/source/budget_src"
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+      - name: Build debug APK
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/source/budget_src"
+          ./gradlew --no-daemon --stacktrace assembleDebug
+    artifacts:
+      - source/budget_src/app/build/outputs/apk/debug/*.apk
